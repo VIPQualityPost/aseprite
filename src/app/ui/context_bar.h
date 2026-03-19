@@ -160,6 +160,7 @@ private:
   class InkShadesField;
   class SprayWidthField;
   class SpraySpeedField;
+  class StampTrailIntervalField;
   class SelectionModeField;
   class GradientTypeField;
   class TransparentColorField;
@@ -202,6 +203,9 @@ private:
   ui::Label* m_sprayLabel;
   SprayWidthField* m_sprayWidth;
   SpraySpeedField* m_spraySpeed;
+  ui::Box* m_stampTrailBox;
+  ui::Label* m_stampTrailLabel;
+  StampTrailIntervalField* m_stampTrailInterval;
   ui::Box* m_selectionOptionsBox;
   DitheringSelector* m_ditheringSelector;
   SelectionModeField* m_selectionMode;

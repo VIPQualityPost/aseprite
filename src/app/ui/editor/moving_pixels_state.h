@@ -17,6 +17,7 @@
 #include "app/ui/editor/standby_state.h"
 #include "app/ui/status_bar.h"
 #include "app/ui/timeline/timeline_observer.h"
+#include "base/time.h"
 #include "obs/connection.h"
 #include "ui/timer.h"
 
@@ -110,6 +111,12 @@ private:
   // Used on 'onBeforeLayerVisibilityChange' and 'onBeforeLayerEditableChange' functions.
   void dropPixelsIfLayerIsSelected(doc::Layer* layer);
 
+  void beginTrailStamping(bool stampCurrentPosition);
+  void resetTrailStamping();
+  void stampTrailTo(const gfx::PointF& spritePos, PixelsMovement::MoveModifier moveModifier);
+  bool shouldTrailStamp(KeyAction action) const;
+  void updateLastDragSpritePos(const gfx::PointF& spritePos);
+
   // Helper member to move/translate selection and pixels.
   PixelsMovementPtr m_pixelsMovement;
   DelayedMouseMove m_delayedMouseMove;
@@ -119,6 +126,12 @@ private:
   // True if the image was discarded (e.g. when a "Cut" command was
   // used to remove the dragged image).
   bool m_discarded;
+
+  bool m_trailStamping = false;
+  bool m_hasLastDragSpritePos = false;
+  gfx::PointF m_lastDragSpritePos;
+  gfx::PointF m_lastTrailStampPos;
+  base::tick_t m_lastTrailStampTick = 0;
 
   // Variable to store the initial key action to ignore it until we
   // re-press the key. This was done mainly to avoid activating the

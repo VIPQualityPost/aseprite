@@ -54,6 +54,7 @@
 #include "ui/system.h"
 #include "ui/view.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace app {
@@ -84,7 +85,19 @@ MovingPixelsState::MovingPixelsState(Editor* editor,
     gfx::Point pt = editor->screenToEditor(msg->position());
     m_pixelsMovement->catchImage(gfx::PointF(pt), handle);
 
+    gfx::PointF spritePos = editor->screenToEditorF(msg->position());
+    updateLastDragSpritePos(spritePos);
+
     editor->captureMouse();
+
+    if (handle == MovePixelsHandle) {
+      if (auto customization = editor->getCustomizationDelegate()) {
+        if (int(customization->getPressedKeyAction(KeyContext::TranslatingSelection) &
+                KeyAction::CopySelection)) {
+          beginTrailStamping(false);
+        }
+      }
+    }
   }
 
   // Setup transparent mode/mask color
@@ -332,21 +345,27 @@ bool MovingPixelsState::onMouseDown(Editor* editor, MouseMessage* msg)
     if (layer_is_locked(editor))
       return true;
 
+    gfx::PointF spritePos = editor->screenToEditorF(msg->position());
+    bool copySelection = false;
+
     // In case that the user is pressing the copy-selection keyboard shortcut.
     if (auto customization = editor->getCustomizationDelegate()) {
-      if (int(customization->getPressedKeyAction(KeyContext::TranslatingSelection) &
-              KeyAction::CopySelection)) {
-        // Stamp the pixels to create the copy.
-        m_pixelsMovement->stampImage();
-      }
+      copySelection = int(customization->getPressedKeyAction(KeyContext::TranslatingSelection) &
+                          KeyAction::CopySelection);
 
       // Set the locked key action again to lock the FineControl until
       // with press Ctrl key again.
       m_lockedKeyAction = getCurrentKeyAction();
     }
 
+    updateLastDragSpritePos(spritePos);
+    if (copySelection)
+      beginTrailStamping(true);
+    else
+      resetTrailStamping();
+
     // Re-catch the image
-    m_pixelsMovement->catchImageAgain(editor->screenToEditorF(msg->position()), MovePixelsHandle);
+    m_pixelsMovement->catchImageAgain(spritePos, MovePixelsHandle);
 
     editor->captureMouse();
     return true;
@@ -374,6 +393,7 @@ bool MovingPixelsState::onMouseUp(Editor* editor, MouseMessage* msg)
   // Redraw the new pivot location.
   editor->invalidate();
 
+  resetTrailStamping();
   editor->releaseMouse();
   return true;
 }
@@ -432,14 +452,26 @@ void MovingPixelsState::onCommitMouseMove(Editor* editor, const gfx::PointF& spr
     moveModifier |= PixelsMovement::FineControl;
   }
 
+  const bool trailStamp = shouldTrailStamp(action);
+  if (!trailStamp)
+    resetTrailStamping();
+
   // Invalidate handles
   Decorator* decorator = static_cast<Decorator*>(m_editor->decorator());
   TransformHandles* transfHandles = decorator->getTransformHandles(m_editor);
   const Transformation& transformation = m_pixelsMovement->getTransformation();
   transfHandles->invalidateHandles(m_editor, transformation);
 
-  // Drag the image to that position
-  m_pixelsMovement->moveImage(spritePos, moveModifier);
+  if (trailStamp) {
+    if (!m_trailStamping)
+      beginTrailStamping(true);
+    stampTrailTo(spritePos, moveModifier);
+  }
+  else {
+    m_pixelsMovement->moveImage(spritePos, moveModifier);
+  }
+
+  updateLastDragSpritePos(spritePos);
 
   m_editor->updateStatusBar();
 }
@@ -781,6 +813,61 @@ void MovingPixelsState::onRenderTimer()
   m_renderTimer.stop();
 }
 
+void MovingPixelsState::beginTrailStamping(bool stampCurrentPosition)
+{
+  if (!m_hasLastDragSpritePos)
+    return;
+
+  if (stampCurrentPosition)
+    m_pixelsMovement->stampImage();
+
+  m_trailStamping = true;
+  m_lastTrailStampPos = m_lastDragSpritePos;
+  m_lastTrailStampTick = base::current_tick();
+}
+
+void MovingPixelsState::resetTrailStamping()
+{
+  m_trailStamping = false;
+}
+
+void MovingPixelsState::stampTrailTo(const gfx::PointF& spritePos,
+                                     PixelsMovement::MoveModifier moveModifier)
+{
+  int interval = Preferences::instance().selection.stampTrailInterval();
+  base::tick_t now = base::current_tick();
+
+  if (interval > 0 && m_trailStamping) {
+    while (now - m_lastTrailStampTick >= interval) {
+      double totalDt = double(now - m_lastTrailStampTick);
+      double ratio = std::clamp(double(interval) / totalDt, 0.0, 1.0);
+      gfx::PointF interpolatedPos(
+        m_lastTrailStampPos.x + (spritePos.x - m_lastTrailStampPos.x) * ratio,
+        m_lastTrailStampPos.y + (spritePos.y - m_lastTrailStampPos.y) * ratio);
+
+      m_pixelsMovement->moveImage(interpolatedPos, moveModifier);
+      m_pixelsMovement->stampImage();
+
+      m_lastTrailStampPos = interpolatedPos;
+      m_lastTrailStampTick += interval;
+    }
+  }
+
+  m_pixelsMovement->moveImage(spritePos, moveModifier);
+}
+
+bool MovingPixelsState::shouldTrailStamp(KeyAction action) const
+{
+  return (m_pixelsMovement->handle() == MovePixelsHandle &&
+          int(action & KeyAction::CopySelection));
+}
+
+void MovingPixelsState::updateLastDragSpritePos(const gfx::PointF& spritePos)
+{
+  m_lastDragSpritePos = spritePos;
+  m_hasLastDragSpritePos = true;
+}
+
 void MovingPixelsState::onDropPixels(ContextBarObserver::DropAction action)
 {
   if (!isActiveEditor())
@@ -809,6 +896,7 @@ void MovingPixelsState::cancelDrag()
   if (!m_pixelsMovement || m_discarded)
     return;
 
+  resetTrailStamping();
   m_pixelsMovement->discardImage(PixelsMovement::DontCommitChanges);
   m_discarded = true;
 

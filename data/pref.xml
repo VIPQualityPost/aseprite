@@ -324,6 +324,7 @@
       <option id="auto_show_selection_edges" type="bool" default="true" />
       <option id="transparent_color" type="app::Color" />
       <option id="rotation_algorithm" type="app::tools::RotationAlgorithm" default="app::tools::RotationAlgorithm::DEFAULT" />
+      <option id="stamp_trail_interval" type="int" default="50" />
       <option id="modify_selection_quantity" type="int" default="1" />
       <option id="modify_selection_brush" type="BrushType" default="BrushType::CIRCLE" />
       <option id="doubleclick_select_tile" type="bool" default="true" />

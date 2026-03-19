@@ -861,6 +861,21 @@ protected:
   }
 };
 
+class ContextBar::StampTrailIntervalField : public IntEntry {
+public:
+  StampTrailIntervalField() : IntEntry(1, 500) { setSuffix("ms"); }
+
+protected:
+  void onValueChange() override
+  {
+    if (g_updatingFromCode)
+      return;
+
+    IntEntry::onValueChange();
+    Preferences::instance().selection.stampTrailInterval(getValue());
+  }
+};
+
 class ContextBar::TransparentColorField : public HBox {
 public:
   TransparentColorField(ContextBar* owner, TooltipManager* tooltipManager)
@@ -2073,6 +2088,9 @@ ContextBar::ContextBar(TooltipManager* tooltipManager, ColorBar* colorBar)
   m_sprayBox->addChild(m_sprayLabel = new Label(Strings::context_bar_spray()));
   m_sprayBox->addChild(m_sprayWidth = new SprayWidthField());
   m_sprayBox->addChild(m_spraySpeed = new SpraySpeedField());
+  m_selectionOptionsBox->addChild(m_stampTrailBox = new HBox());
+  m_stampTrailBox->addChild(m_stampTrailLabel = new Label(Strings::context_bar_stamp_trail()));
+  m_stampTrailBox->addChild(m_stampTrailInterval = new StampTrailIntervalField());
 
   addChild(m_selectBoxHelp = new Label(""));
   addChild(m_freehandBox = new HBox());
@@ -2130,6 +2148,7 @@ void ContextBar::onInitTheme(ui::InitThemeEvent& ev)
   setBorder(border);
   setBgColor(theme->colors.workspace());
   m_sprayLabel->setStyle(theme->styles.miniLabel());
+  m_stampTrailLabel->setStyle(theme->styles.miniLabel());
   m_toleranceLabel->setStyle(theme->styles.miniLabel());
   m_inkOpacityLabel->setStyle(theme->styles.miniLabel());
 }
@@ -2435,6 +2454,7 @@ void ContextBar::updateForTool(tools::Tool* tool)
   m_contiguous->setVisible(hasTolerance);
   m_paintBucketSettings->setVisible(hasTolerance);
   m_sprayBox->setVisible(hasSprayOptions);
+  m_stampTrailBox->setVisible(false);
   m_selectionOptionsBox->setVisible(hasSelectOptions);
   m_gradientType->setVisible(withDithering);
   m_ditheringSelector->setVisible(withDithering);
@@ -2472,8 +2492,11 @@ void ContextBar::updateForMovingPixels(const Transformation& t)
   if (tool)
     updateForTool(tool);
 
+  base::ScopedValue lockFlag(g_updatingFromCode, true);
   m_dropPixels->deselectItems();
   m_dropPixels->setVisible(true);
+  m_stampTrailBox->setVisible(true);
+  m_stampTrailInterval->setValue(Preferences::instance().selection.stampTrailInterval());
   m_selectionMode->setVisible(false);
   m_transformation->setVisible(true);
   m_transformation->update(t);
@@ -2784,6 +2807,8 @@ void ContextBar::setupTooltips(TooltipManager* tooltipManager)
   tooltipManager->addTooltipFor(m_inkShades->at(0), Strings::context_bar_shades(), BOTTOM);
   tooltipManager->addTooltipFor(m_sprayWidth, Strings::context_bar_spray_width(), BOTTOM);
   tooltipManager->addTooltipFor(m_spraySpeed, Strings::context_bar_spray_speed(), BOTTOM);
+  tooltipManager->addTooltipFor(m_stampTrailLabel, Strings::context_bar_stamp_trail_interval(), BOTTOM);
+  tooltipManager->addTooltipFor(m_stampTrailInterval, Strings::context_bar_stamp_trail_interval(), BOTTOM);
   tooltipManager->addTooltipFor(m_pivot->at(0), Strings::context_bar_rotation_pivot(), BOTTOM);
   tooltipManager->addTooltipFor(m_rotAlgo, Strings::context_bar_rotation_algorithm(), BOTTOM);
   tooltipManager->addTooltipFor(m_dynamics->at(0), Strings::context_bar_dynamics(), BOTTOM);
